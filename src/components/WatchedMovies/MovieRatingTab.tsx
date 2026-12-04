@@ -14,7 +14,6 @@ interface MovieRatingTabProps extends WatchedMoviesData {
 }
 
 const MovieRatingTab = ({ 
-  sessionId, 
   selectedPersonId, 
   watchedMovies, 
   detailedRatings, 

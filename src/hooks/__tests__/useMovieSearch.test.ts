@@ -48,7 +48,7 @@ describe("useMovieSearch", () => {
         results: mockResults,
       },
       error: null,
-    } as unknown as ReturnType<typeof supabase.functions.invoke>);
+    } satisfies Awaited<ReturnType<typeof supabase.functions.invoke>>);
 
     const { result } = renderHook(() => useMovieSearch());
 
@@ -79,7 +79,7 @@ describe("useMovieSearch", () => {
     vi.mocked(supabase.functions.invoke).mockResolvedValueOnce({
       data: singleMovie,
       error: null,
-    } as unknown as ReturnType<typeof supabase.functions.invoke>);
+    } satisfies Awaited<ReturnType<typeof supabase.functions.invoke>>);
 
     const { result } = renderHook(() => useMovieSearch());
 
@@ -95,7 +95,7 @@ describe("useMovieSearch", () => {
     vi.mocked(supabase.functions.invoke).mockResolvedValueOnce({
       data: { results: [{ title: "Alien", year: "1979" }] },
       error: null,
-    } as unknown as ReturnType<typeof supabase.functions.invoke>);
+    } satisfies Awaited<ReturnType<typeof supabase.functions.invoke>>);
 
     const { result } = renderHook(() => useMovieSearch());
 

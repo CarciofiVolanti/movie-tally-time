@@ -61,7 +61,7 @@ describe('AddMovieDialog', () => {
         results: mockSearchResults,
       },
       error: null,
-    } as unknown as ReturnType<typeof supabase.functions.invoke>);
+    } satisfies Awaited<ReturnType<typeof supabase.functions.invoke>>);
 
     const mockInsert = vi.fn().mockResolvedValue({ error: null });
     vi.mocked(supabase.from).mockImplementation((table) => (table === 'movie_proposals'

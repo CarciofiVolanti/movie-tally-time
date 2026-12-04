@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Person, MovieDetails } from "@/types/session";
 import { PersonCard } from "../PersonCard";
 import { Button } from "@/components/ui/button";

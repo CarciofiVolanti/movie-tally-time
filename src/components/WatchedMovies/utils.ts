@@ -31,7 +31,7 @@ export const getPresentPersonIds = (
   return people
     .filter(person => {
       const localKey = `${movieId}-${person.id}`;
-      if (Object.hasOwn(localPresentStates, localKey)) {
+      if (Object.prototype.hasOwnProperty.call(localPresentStates, localKey)) {
         return localPresentStates[localKey];
       }
       const detailed = detailedRatings.find(

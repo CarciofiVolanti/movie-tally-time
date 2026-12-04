@@ -6,7 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { StarRating } from "./StarRating";
 import { Film, Search } from "lucide-react";
 import { useState, useEffect, memo } from "react";
-import { MovieDetails, MovieRating, Person } from "@/types/session";
+import { MovieRating, Person } from "@/types/session";
 
 
 interface MovieCardProps {
@@ -32,7 +32,6 @@ export const MovieCard = memo(({
   currentPersonId,
   onRatingChange,
   onSearchAgain,
-  onMarkAsWatched,
   showAllRatings = false,
   quickVoting = false,
   ratingDisabled = false,

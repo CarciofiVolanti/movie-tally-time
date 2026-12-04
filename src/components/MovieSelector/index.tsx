@@ -1,4 +1,4 @@
-import React, { useState, lazy, Suspense } from "react";
+import { useState, lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
 import useMovieSession from "@/hooks/useMovieSession";
 import PeoplePanel from "./PeoplePanel";

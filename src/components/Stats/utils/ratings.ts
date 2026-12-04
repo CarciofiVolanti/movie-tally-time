@@ -29,8 +29,8 @@ export const calculateOverallHype = (ratings: MovieRating[]) => {
 export const calculateGroupLengthPreferences = (
   watchedMovies: WatchedMovie[],
   detailedRatings: DetailedRating[],
-  movieRatings: MovieRating[],
-  proposals: { id: string, runtime?: string | null }[]
+  _movieRatings: MovieRating[],
+  _proposals: { id: string, runtime?: string | null }[]
 ) => {
   const ratingRuntimes: number[] = [];
   const ratingValues: number[] = [];

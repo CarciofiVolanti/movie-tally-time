@@ -21,7 +21,7 @@ describe('sessionCookies', () => {
   // Test retrieving a cookie value
   it('getSelectedPersonForSession retrieves value from cookie', () => {
     const mockSessionId = 'sess-123';
-    vi.mocked(Cookies.get).mockReturnValue('person-abc');
+    vi.mocked(Cookies.get).mockImplementation((name?: string) => name ? 'person-abc' : {});
     
     const result = getSelectedPersonForSession(mockSessionId);
     

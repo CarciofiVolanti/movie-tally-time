@@ -5,7 +5,7 @@ import { useToast } from "@/hooks/use-toast";
 export const useFavouriteMovie = (selectedPersonId?: string | null) => {
   const { toast } = useToast();
   const [favoriteProposalId, setFavoriteProposalId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const loading = false;
 
   const loadFavourite = useCallback(async (personId?: string | null) => {
     if (!personId) {

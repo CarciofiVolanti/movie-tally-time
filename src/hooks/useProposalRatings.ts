@@ -3,7 +3,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { Person, MovieRating, MovieDetails, MovieWithStats } from "@/types/session";
 import type { RecentlyWatchedMovie } from "@/types/session";
 import { normalizeTitle } from "@/lib/utils";
-import { sortRatings } from "@/lib/sessionHelpers";
 import type { useToast } from "@/hooks/use-toast";
 
 type Toast = ReturnType<typeof useToast>['toast'];
@@ -30,7 +29,6 @@ export const useProposalRatings = ({
   setPeople,
   movieRatings,
   setMovieRatings,
-  shouldSort,
   setShouldSort,
   setFetchingDetails,
   setCollapsedMovies,

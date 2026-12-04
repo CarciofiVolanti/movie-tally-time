@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ChevronDown, ChevronRight, Star, Film } from "lucide-react";
-import { getAverageRating, getAllVoters, formatWatchDate } from "./utils";
+import { getAverageRating, getAllVoters } from "./utils";
 import type { WatchedMoviesData } from "./types";
 import { normalizeTitle } from "@/lib/utils";
 
