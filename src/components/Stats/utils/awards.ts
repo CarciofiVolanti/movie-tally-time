@@ -5,6 +5,7 @@ export const calculateAwards = (movies: WatchedMovie[], ratings: DetailedRating[
   type RankedAward = { name: string; value: string; score: number; sampleCount: number; sampleUnit: string };
   const awards = {
     cinephile: [] as RankedAward[],
+    attendance: [] as RankedAward[],
     harshestCritic: [] as RankedAward[],
     easyPleaser: [] as RankedAward[],
     tastemaker: [] as RankedAward[]
@@ -12,25 +13,32 @@ export const calculateAwards = (movies: WatchedMovie[], ratings: DetailedRating[
 
   if (people.length === 0 || movies.length === 0) return awards;
 
+  const cinephileCount: Record<string, number> = {};
   const attendanceCount: Record<string, number> = {};
   ratings.forEach(r => {
     if (r.present || r.rating !== null) {
+      cinephileCount[r.person_id] = (cinephileCount[r.person_id] || 0) + 1;
+    }
+    if (r.present) {
       attendanceCount[r.person_id] = (attendanceCount[r.person_id] || 0) + 1;
     }
   });
 
-  awards.cinephile = Object.entries(attendanceCount)
+  const rankMovieCounts = (counts: Record<string, number>, sampleUnit: string): RankedAward[] => Object.entries(counts)
     .map(([personId, count]) => {
       const person = people.find(p => p.id === personId);
       return {
         name: person?.name || "Unknown",
-        value: `${count} movies attended`,
+        value: `${count} ${sampleUnit}`,
         score: count,
         sampleCount: count,
-        sampleUnit: "movies attended",
+        sampleUnit,
       };
     })
     .sort((a, b) => b.score - a.score);
+
+  awards.cinephile = rankMovieCounts(cinephileCount, "movies attended or rated");
+  awards.attendance = rankMovieCounts(attendanceCount, "movies attended");
 
   const personRatingSums: Record<string, { sum: number, count: number }> = {};
   ratings.forEach(r => {

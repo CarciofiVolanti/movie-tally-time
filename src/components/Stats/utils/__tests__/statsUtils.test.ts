@@ -198,15 +198,53 @@ describe("Stats award utilities", () => {
     const awards = calculateAwards(movies, ratings, [person("alice", "Alice"), person("bob", "Bob")]);
 
     expect(awards.cinephile[0]).toMatchObject({ name: "Alice", score: 3, sampleCount: 3 });
+    expect(awards.attendance[0]).toMatchObject({ name: "Alice", score: 3, sampleCount: 3 });
     expect(awards.harshestCritic[0]).toMatchObject({ name: "Bob", score: 4 });
     expect(awards.easyPleaser[0]).toMatchObject({ name: "Alice", score: 8 });
     expect(awards.tastemaker[0]).toMatchObject({ name: "Alice", score: 7 });
     expect(awards.tastemaker[1]).toMatchObject({ name: "Bob", score: 5.5 });
   });
 
+  it("separates movies attended or rated from presence-only attendance", () => {
+    const movies = [
+      watchedMovie({ id: "movie-1" }),
+      watchedMovie({ id: "movie-2" }),
+      watchedMovie({ id: "movie-3" }),
+    ];
+    const ratings = [
+      detailedRating({ id: "a1", watched_movie_id: "movie-1", person_id: "alice", present: true, rating: 8 }),
+      detailedRating({ id: "a2", watched_movie_id: "movie-2", person_id: "alice", present: false, rating: 7 }),
+      detailedRating({ id: "a3", watched_movie_id: "movie-3", person_id: "alice", present: false, rating: 0 }),
+      detailedRating({ id: "b1", watched_movie_id: "movie-1", person_id: "bob", present: true, rating: null }),
+      detailedRating({ id: "b2", watched_movie_id: "movie-2", person_id: "bob", present: true, rating: 9 }),
+      detailedRating({ id: "b3", watched_movie_id: "movie-3", person_id: "bob", present: false, rating: null }),
+    ];
+    const awards = calculateAwards(movies, ratings, [person("alice", "Alice"), person("bob", "Bob")]);
+
+    expect(awards.cinephile).toEqual([
+      { name: "Alice", value: "3 movies attended or rated", score: 3, sampleCount: 3, sampleUnit: "movies attended or rated" },
+      { name: "Bob", value: "2 movies attended or rated", score: 2, sampleCount: 2, sampleUnit: "movies attended or rated" },
+    ]);
+    expect(awards.attendance).toEqual([
+      { name: "Bob", value: "2 movies attended", score: 2, sampleCount: 2, sampleUnit: "movies attended" },
+      { name: "Alice", value: "1 movies attended", score: 1, sampleCount: 1, sampleUnit: "movies attended" },
+    ]);
+  });
+
+  it("does not give the attendance award for ratings submitted while absent", () => {
+    const awards = calculateAwards(
+      [watchedMovie()],
+      [detailedRating({ present: false, rating: 0 })],
+      [person("alice", "Alice")],
+    );
+
+    expect(awards.cinephile[0]).toMatchObject({ name: "Alice", score: 1 });
+    expect(awards.attendance).toEqual([]);
+  });
+
   it("returns empty awards when there are no people or watched movies", () => {
     expect(calculateAwards([], [], [person("alice", "Alice")])).toEqual({
-      cinephile: [], harshestCritic: [], easyPleaser: [], tastemaker: [],
+      cinephile: [], attendance: [], harshestCritic: [], easyPleaser: [], tastemaker: [],
     });
   });
 });

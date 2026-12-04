@@ -1,5 +1,5 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Trophy, Frown, Smile, Star, ChevronDown, ChevronUp } from "lucide-react";
+import { Trophy, CalendarCheck, Frown, Smile, Star, ChevronDown, ChevronUp } from "lucide-react";
 
 interface RankedPerson {
   name: string;
@@ -12,6 +12,7 @@ interface RankedPerson {
 interface AwardsListProps {
   awards: {
     cinephile: RankedPerson[];
+    attendance: RankedPerson[];
     harshestCritic: RankedPerson[];
     easyPleaser: RankedPerson[];
     tastemaker: RankedPerson[];
@@ -27,11 +28,20 @@ export const AwardsList = ({ awards, expandedId, onToggleExpand }: AwardsListPro
     {
       id: "cinephile",
       title: "The Cinephile",
-      description: "Most movies attended/rated",
+      description: "Most movies attended or rated, even when absent",
       icon: Trophy,
       data: awards.cinephile,
       color: "text-yellow-500",
       bg: "bg-yellow-500/10"
+    },
+    {
+      id: "attendance",
+      title: "Io c'ero",
+      description: "Most movies attended, with or without a rating",
+      icon: CalendarCheck,
+      data: awards.attendance,
+      color: "text-sky-500",
+      bg: "bg-sky-500/10"
     },
     {
       id: "tastemaker",
@@ -71,7 +81,7 @@ export const AwardsList = ({ awards, expandedId, onToggleExpand }: AwardsListPro
         </CardTitle>
       </CardHeader>
       <CardContent>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {awardItems.map((award) => {
             const winner = award.data[0];
             // Cap at 15 items total (1 winner + 14 others)
