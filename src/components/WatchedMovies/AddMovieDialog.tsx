@@ -10,16 +10,19 @@ import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Person, MovieSearchResult } from "./types";
 
-type Proposal = { id: string; movie_title: string; imdb_id: string | null; year: string | null; person_id: string };
+type MovieIdentity = { movie_title: string; imdb_id?: string | null; year?: string | null };
+type Proposal = MovieIdentity & { id: string; person_id: string };
 
 const normalizeMovieTitle = (title: string) => title.trim().replace(/\s+/g, " ").toLocaleLowerCase();
 
-const matchesProposal = (proposal: Proposal, title: string, movie: MovieSearchResult | null) => {
-  if (proposal.imdb_id && movie?.imdbId && proposal.imdb_id !== "N/A" && movie.imdbId !== "N/A") {
-    return proposal.imdb_id === movie.imdbId;
+const matchesMovie = (existing: MovieIdentity, candidate: MovieIdentity) => {
+  if (existing.imdb_id && candidate.imdb_id && existing.imdb_id !== "N/A" && candidate.imdb_id !== "N/A") {
+    return existing.imdb_id === candidate.imdb_id;
   }
-  return normalizeMovieTitle(proposal.movie_title) === normalizeMovieTitle(title)
-    && (!proposal.year || !movie?.year || proposal.year === movie.year);
+  const existingYear = existing.year === "N/A" ? null : existing.year;
+  const candidateYear = candidate.year === "N/A" ? null : candidate.year;
+  return normalizeMovieTitle(existing.movie_title) === normalizeMovieTitle(candidate.movie_title)
+    && (!existingYear || !candidateYear || existingYear === candidateYear);
 };
 
 interface AddMovieDialogProps {
@@ -38,13 +41,19 @@ export const AddMovieDialog = ({ sessionId, people, onClose, onMovieAdded }: Add
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
   const [selectedProposer, setSelectedProposer] = useState("");
   const [matchingProposals, setMatchingProposals] = useState<Proposal[]>([]);
+  const [alreadyWatched, setAlreadyWatched] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  const searchMovies = async () => {
-    if (!newMovieTitle.trim()) return;
+  const clearMovieChecks = () => {
     setMatchingProposals([]);
+    setAlreadyWatched(false);
+  };
+
+  const searchMovies = async () => {
+    if (!newMovieTitle.trim() || isSaving || isSearching) return;
+    clearMovieChecks();
     
     setIsSearching(true);
     setHasSearched(true);
@@ -77,21 +86,36 @@ export const AddMovieDialog = ({ sessionId, people, onClose, onMovieAdded }: Add
     }
   };
 
+  const checkAlreadyWatched = async (movie: MovieIdentity) => {
+    const { data, error } = await supabase
+      .from("watched_movies")
+      .select("movie_title, imdb_id, year")
+      .eq("session_id", sessionId);
+    if (error) throw error;
+
+    const match = data?.some(watchedMovie => matchesMovie(watchedMovie, movie)) ?? false;
+    setAlreadyWatched(match);
+    return match;
+  };
+
   const addWatchedMovie = async (addAnyway = false) => {
-    if (!sessionId || !selectedProposer) return;
+    if (!sessionId || !selectedProposer || isSaving || isSearching) return;
     
     const movieTitle = selectedMovie?.title || newMovieTitle.trim();
     if (!movieTitle) return;
+    const movie = { movie_title: movieTitle, imdb_id: selectedMovie?.imdbId, year: selectedMovie?.year };
 
     setIsSaving(true);
     try {
+      if (await checkAlreadyWatched(movie)) return;
+
       if (!addAnyway) {
         const { data: proposals, error: proposalsError } = await supabase
           .from("movie_proposals")
           .select("id, movie_title, imdb_id, year, person_id")
           .eq("session_id", sessionId);
         if (proposalsError) throw proposalsError;
-        const matches = (proposals || []).filter(proposal => matchesProposal(proposal, movieTitle, selectedMovie));
+        const matches = (proposals || []).filter(proposal => matchesMovie(proposal, movie));
         if (matches.length) {
           setMatchingProposals(matches);
           return;
@@ -100,18 +124,16 @@ export const AddMovieDialog = ({ sessionId, people, onClose, onMovieAdded }: Add
       const { error } = await supabase
         .from("watched_movies")
         .insert({
+          ...movie,
           session_id: sessionId,
-          movie_title: movieTitle,
           proposed_by: selectedProposer,
           watched_at: selectedDate + 'T00:00:00Z',
           poster: selectedMovie?.poster,
           genre: selectedMovie?.genre,
           runtime: selectedMovie?.runtime,
-          year: selectedMovie?.year,
           director: selectedMovie?.director,
           plot: selectedMovie?.plot,
-          imdb_rating: selectedMovie?.imdbRating,
-          imdb_id: selectedMovie?.imdbId
+          imdb_rating: selectedMovie?.imdbRating
         });
 
       if (error) throw error;
@@ -127,7 +149,7 @@ export const AddMovieDialog = ({ sessionId, people, onClose, onMovieAdded }: Add
       console.error('Error adding watched movie:', error);
       toast({
         title: "Error",
-        description: "Could not check proposals or add the movie. Please try again.",
+        description: "Could not check or add the movie. Please try again.",
         variant: "destructive",
       });
     } finally {
@@ -136,8 +158,11 @@ export const AddMovieDialog = ({ sessionId, people, onClose, onMovieAdded }: Add
   };
 
   const moveProposal = async (proposal: Proposal) => {
+    if (isSaving) return;
     setIsSaving(true);
     try {
+      if (await checkAlreadyWatched(proposal)) return;
+
       const { data, error } = await supabase.rpc("mark_movie_as_watched", { p_proposal_id: proposal.id });
       if (error) throw error;
       if (!data?.[0]) throw new Error("Proposal not found");
@@ -159,7 +184,7 @@ export const AddMovieDialog = ({ sessionId, people, onClose, onMovieAdded }: Add
     setSelectedMovie(null);
     setSelectedProposer("");
     setHasSearched(false);
-    setMatchingProposals([]);
+    clearMovieChecks();
     setSelectedDate(new Date().toISOString().split('T')[0]);
     onClose();
   };
@@ -197,9 +222,10 @@ export const AddMovieDialog = ({ sessionId, people, onClose, onMovieAdded }: Add
                 id="movie-title"
                 placeholder="Enter movie title..."
                 value={newMovieTitle}
+                disabled={isSaving}
                 onChange={e => {
                   setNewMovieTitle(e.target.value);
-                  setMatchingProposals([]);
+                  clearMovieChecks();
                   setSelectedMovie(null);
                   setSearchResults([]);
                   setHasSearched(false);
@@ -215,7 +241,7 @@ export const AddMovieDialog = ({ sessionId, people, onClose, onMovieAdded }: Add
               <Button
                 variant="outline"
                 onClick={searchMovies}
-                disabled={isSearching || !newMovieTitle.trim()}
+                disabled={isSearching || isSaving || !newMovieTitle.trim()}
                 className="w-full sm:w-auto"
               >
                 {isSearching ? (
@@ -250,7 +276,11 @@ export const AddMovieDialog = ({ sessionId, people, onClose, onMovieAdded }: Add
                           ? 'bg-primary/20 border-primary ring-1 ring-primary' 
                           : 'hover:bg-accent/50'
                       }`}
-                      onClick={() => { setSelectedMovie(result); setMatchingProposals([]); }}
+                      onClick={() => {
+                        if (isSaving || isSearching) return;
+                        setSelectedMovie(result);
+                        clearMovieChecks();
+                      }}
                     >
                       <div className="flex gap-3 items-start">
                         {result.poster && result.poster !== 'N/A' ? (
@@ -331,7 +361,11 @@ export const AddMovieDialog = ({ sessionId, people, onClose, onMovieAdded }: Add
             />
           </div>
 
-          {matchingProposals.length > 0 ? (
+          {alreadyWatched ? (
+            <p role="alert" className="rounded-md border border-primary/40 bg-primary/5 p-3 text-sm font-medium">
+              This movie is already in Watched Movies.
+            </p>
+          ) : matchingProposals.length > 0 ? (
             <div role="alert" className="space-y-3 rounded-md border border-primary/40 bg-primary/5 p-3">
               <p className="text-sm font-medium">This movie is already in the proposals.</p>
               <p className="text-sm text-muted-foreground">Move the proposal to keep its pre-watch ratings. The proposal's proposer and today's date will be used.</p>
@@ -346,7 +380,7 @@ export const AddMovieDialog = ({ sessionId, people, onClose, onMovieAdded }: Add
             <Button
               className="w-full"
               onClick={() => addWatchedMovie()}
-              disabled={!selectedProposer || isSaving}
+              disabled={!selectedProposer || isSaving || isSearching}
             >
               Add Selected Movie
             </Button>
@@ -355,7 +389,7 @@ export const AddMovieDialog = ({ sessionId, people, onClose, onMovieAdded }: Add
               variant="outline"
               className="w-full"
               onClick={() => addWatchedMovie()}
-              disabled={!newMovieTitle.trim() || !selectedProposer || isSaving}
+              disabled={!newMovieTitle.trim() || !selectedProposer || isSaving || isSearching}
             >
               Add Without Details
             </Button>

@@ -15,6 +15,22 @@ vi.mock('@/integrations/supabase/client', () => ({
 }));
 
 describe('AddMovieDialog', () => {
+  const mockMovieTables = (
+    { watched = vi.fn().mockResolvedValue({ data: [], error: null }),
+      proposals = vi.fn().mockResolvedValue({ data: [], error: null }) } = {}
+  ) => {
+    const insert = vi.fn().mockResolvedValue({ error: null });
+    vi.mocked(supabase.from).mockImplementation((table) => (table === 'movie_proposals'
+      ? { select: () => ({ eq: proposals }) }
+      : { select: () => ({ eq: watched }), insert }) as unknown as ReturnType<typeof supabase.from>);
+    return insert;
+  };
+
+  const enterMovie = (title: string, proposer = 'Bob') => {
+    fireEvent.change(screen.getByLabelText(/movie title/i), { target: { value: title } });
+    fireEvent.change(screen.getByLabelText(/proposed by/i), { target: { value: proposer } });
+  };
+
   const renderDialog = (onMovieAdded = vi.fn().mockResolvedValue(undefined), onClose = vi.fn()) => render(
     <QueryClientProvider client={new QueryClient()}>
       <AddMovieDialog sessionId="sess-123" people={people} onClose={onClose} onMovieAdded={onMovieAdded} />
@@ -63,10 +79,15 @@ describe('AddMovieDialog', () => {
       error: null,
     } satisfies Awaited<ReturnType<typeof supabase.functions.invoke>>);
 
-    const mockInsert = vi.fn().mockResolvedValue({ error: null });
-    vi.mocked(supabase.from).mockImplementation((table) => (table === 'movie_proposals'
-      ? { select: () => ({ eq: vi.fn().mockResolvedValue({ data: [], error: null }) }) }
-      : { insert: mockInsert }) as unknown as ReturnType<typeof supabase.from>);
+    const mockInsert = mockMovieTables({
+      watched: vi.fn().mockResolvedValue({
+        data: [
+          { movie_title: 'Aliens', imdb_id: 'tt1234567', year: '1986' },
+          { movie_title: 'Aliens', imdb_id: null, year: '2025' },
+        ],
+        error: null,
+      }),
+    });
 
     const onMovieAdded = vi.fn().mockResolvedValue(undefined);
     const onClose = vi.fn();
@@ -114,11 +135,51 @@ describe('AddMovieDialog', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it('blocks a matching title-only entry and clears the warning when the title changes', async () => {
+    const watched = vi.fn().mockResolvedValue({
+      data: [{ movie_title: 'Isle of Dogs', imdb_id: null, year: null }],
+      error: null,
+    });
+    const insert = mockMovieTables({ watched });
+    renderDialog();
+    enterMovie('  ISLE  OF DOGS ');
+
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /add without details/i })); });
+
+    expect(watched).toHaveBeenCalledWith('session_id', 'sess-123');
+    expect(screen.getByRole('alert')).toHaveTextContent('already in Watched Movies');
+    expect(insert).not.toHaveBeenCalled();
+
+    enterMovie('Alien');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /add without details/i })); });
+    expect(insert).toHaveBeenCalledOnce();
+  });
+
+  it('blocks a selected movie with the same IMDb ID under a different title', async () => {
+    const insert = mockMovieTables({
+      watched: vi.fn().mockResolvedValue({
+        data: [{ movie_title: 'Alien: The Eighth Passenger', imdb_id: 'tt0078748', year: '1979' }],
+        error: null,
+      }),
+    });
+    vi.mocked(supabase.functions.invoke).mockResolvedValueOnce({
+      data: { results: [{ title: 'Alien', imdbId: 'tt0078748', year: '1979' }] },
+      error: null,
+    });
+    renderDialog();
+    enterMovie('Alien');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /search/i })); });
+
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /add selected movie/i })); });
+
+    expect(screen.getByRole('alert')).toHaveTextContent('already in Watched Movies');
+    expect(insert).not.toHaveBeenCalled();
+  });
+
   it('warns about a matching proposal and moves it with its pre-watch ratings', async () => {
-    const insert = vi.fn();
     const eq = vi.fn().mockResolvedValue({ data: [{ id: 'proposal-1', movie_title: 'Isle of Dogs', imdb_id: null, year: null, person_id: 'p1' }], error: null });
-    vi.mocked(supabase.from).mockImplementation((table) => (table === 'movie_proposals'
-      ? { select: () => ({ eq }) } : { insert }) as unknown as ReturnType<typeof supabase.from>);
+    const insert = mockMovieTables({ proposals: eq });
     vi.mocked(supabase.rpc).mockResolvedValue({ data: [{ watched_movie_id: 'w1', movie_title: 'Isle of Dogs', already_watched: false }], error: null } as never);
     const onMovieAdded = vi.fn().mockResolvedValue(undefined);
     const onClose = vi.fn();
@@ -137,10 +198,9 @@ describe('AddMovieDialog', () => {
   });
 
   it('allows a separate addition only after warning about a matching proposal', async () => {
-    const insert = vi.fn().mockResolvedValue({ error: null });
-    vi.mocked(supabase.from).mockImplementation((table) => (table === 'movie_proposals'
-      ? { select: () => ({ eq: vi.fn().mockResolvedValue({ data: [{ id: 'p', movie_title: 'Alien', imdb_id: null, year: null, person_id: 'p1' }], error: null }) }) }
-      : { insert }) as unknown as ReturnType<typeof supabase.from>);
+    const insert = mockMovieTables({
+      proposals: vi.fn().mockResolvedValue({ data: [{ id: 'p', movie_title: 'Alien', imdb_id: null, year: null, person_id: 'p1' }], error: null }),
+    });
     renderDialog();
     fireEvent.change(screen.getByLabelText(/movie title/i), { target: { value: 'Alien' } });
     fireEvent.change(screen.getByLabelText(/proposed by/i), { target: { value: 'Bob' } });
@@ -150,11 +210,31 @@ describe('AddMovieDialog', () => {
     expect(insert).toHaveBeenCalledOnce();
   });
 
-  it('does not add a movie when the proposal check fails', async () => {
-    const insert = vi.fn();
-    vi.mocked(supabase.from).mockImplementation((table) => (table === 'movie_proposals'
-      ? { select: () => ({ eq: vi.fn().mockResolvedValue({ data: null, error: new Error('offline') }) }) }
-      : { insert }) as unknown as ReturnType<typeof supabase.from>);
+  it.each(['Add separately anyway', 'Move Alien to watched · Alice'])(
+    'blocks "%s" when the movie has been watched since the proposal warning',
+    async (buttonName) => {
+      const insert = mockMovieTables({
+        watched: vi.fn()
+          .mockResolvedValueOnce({ data: [], error: null })
+          .mockResolvedValueOnce({ data: [{ movie_title: 'Alien', imdb_id: 'tt0078748', year: '1979' }], error: null }),
+        proposals: vi.fn().mockResolvedValue({ data: [{ id: 'p', movie_title: 'Alien', imdb_id: 'tt0078748', year: '1979', person_id: 'p1' }], error: null }),
+      });
+      renderDialog();
+      enterMovie('Alien');
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: /add without details/i })); });
+
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: buttonName })); });
+
+      expect(screen.getByRole('alert')).toHaveTextContent('already in Watched Movies');
+      expect(insert).not.toHaveBeenCalled();
+      expect(supabase.rpc).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(['watched', 'proposals'])('does not add a movie when the %s check fails', async (check) => {
+    const insert = mockMovieTables({
+      [check]: vi.fn().mockResolvedValue({ data: null, error: new Error('offline') }),
+    });
     renderDialog();
     fireEvent.change(screen.getByLabelText(/movie title/i), { target: { value: 'Alien' } });
     fireEvent.change(screen.getByLabelText(/proposed by/i), { target: { value: 'Alice' } });
